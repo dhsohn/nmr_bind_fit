@@ -180,8 +180,7 @@ def _decision_paragraphs(entries: Sequence[DecisionEntry]) -> list[str]:
             )
         else:
             text = (
-                f"For the {entry.dataset} dataset, the {entry.recommended_model} model was selected as a provisional "
-                f"working model among the evaluated candidates. {rationale}"
+                f"For the {entry.dataset} dataset, the {entry.recommended_model} model was selected as a provisional working model among the evaluated candidates. {rationale}"
             )
         paragraphs.append(f"<p>{html.escape(text)}</p>")
     return paragraphs
