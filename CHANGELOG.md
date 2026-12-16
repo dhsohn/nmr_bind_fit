@@ -4,6 +4,12 @@ All notable changes to `nmr_bind_fit` will be documented in this file.
 
 The format follows the spirit of [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and this project uses semantic versioning once releases are tagged.
 
+## [Unreleased]
+
+### Changed
+
+- Requires Python 3.10 or later.
+
 ## [0.2.0] - 2026-08-03
 
 ### Added
