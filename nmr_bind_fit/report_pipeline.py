@@ -685,9 +685,7 @@ def build_decisions(
 
         best = bic_sorted[0]
         reasons = [
-            (f"Within the tested model set, this model gave the lowest Bayesian Information Criterion "
-            f"(BIC={best.bic:.6g}). This ranking indicates relative support only and should be interpreted with "
-            "chemical plausibility and spectral behavior")
+            (f"Within the tested model set, this model gave the lowest Bayesian Information Criterion (BIC={best.bic:.6g}). This ranking indicates relative support only and should be interpreted with chemical plausibility and spectral behavior")
         ]
         if len(bic_sorted) > 1:
             delta_bic = float(bic_sorted[1].bic - best.bic)
