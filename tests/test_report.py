@@ -18,14 +18,17 @@ from nmr_bind_fit.report import (
     _FigCounter,
     _render_summary_table,
     _slug,
+    write_report_html,
 )
 from nmr_bind_fit.report_pipeline import (
     _build_model_warnings,
+    _build_stats_dict,
     _build_summary_row,
     build_decisions,
     build_methods_sections,
     build_report_artifacts,
 )
+from nmr_bind_fit.stats import residual_diagnostics
 
 
 def _dataset(name: str, peak_names: list[str] | None = None) -> Dataset:
@@ -513,3 +516,50 @@ def test_build_decisions_excludes_nonfinite_bic_from_ranking():
     # No finitely ranked candidate yields no recommendation; the reason reaches
     # the reader through the warnings shown alongside the dataset.
     assert entries == []
+
+
+def test_exec_summary_paragraphs_are_justified(tmp_path):
+    out = tmp_path / "report.html"
+    write_report_html([], [], [], [], out)
+    assert re.search(r"\.exec-summary p\s*\{[^}]*text-align:\s*justify", out.read_text(encoding="utf-8"))
+
+
+def test_decision_wording_follows_dataset_count_not_filename():
+    args = argparse.Namespace(ci_width=None)
+    for name, count, prefix in [
+        ("Simultaneous Fitting", 1, "For the Simultaneous Fitting dataset,"),
+        ("pooled", 2, "Based on simultaneous fitting of replicate titration datasets,"),
+    ]:
+        res = _result(datasets=[object()] * count)
+        decisions = build_decisions(args, [name], {name: {"11": res}})
+        paragraph, = _decision_paragraphs(decisions)
+        assert paragraph.startswith(f"<p>{prefix}")
+
+
+def test_missing_bic_warning_with_few_observations():
+    args = argparse.Namespace(ci_width=None)
+    for rss, expected in [
+        (0.0, "BIC/AICc unavailable: residual variance is zero"),
+        (1.0, "BIC/AICc unavailable for this fit"),
+    ]:
+        res = _result(n=4, p=4, dof=0, rss=rss, bic=np.nan, aicc=np.nan)
+        warnings = _build_model_warnings(args, res, None)
+        assert [w for w in warnings if w.startswith("BIC/AICc")] == [expected]
+
+
+def test_summary_and_model_stats_format_metrics_consistently():
+    res = _result(r2=0.123456789, bic=np.nan, aicc=np.inf)
+    stats = _build_stats_dict(res, None)
+    row = _build_summary_row(res, "sample", "11")
+
+    assert row["R² (mean)"] == stats["Coefficient of determination (mean per-peak)"] == "0.123457"
+    assert row["BIC"] == stats["Bayesian Information Criterion"] == "N/A"
+    assert row["AICc"] == stats["Corrected Akaike Information Criterion"] == "N/A"
+
+
+def test_stats_distinguish_shapiro_sample_size_from_residual_count():
+    res = _result(residual_diagnostics=residual_diagnostics(np.arange(8000.)))
+    stats = _build_stats_dict(res, None)
+
+    assert stats["Residual count"] == "8000"
+    assert stats["Shapiro-Wilk sample size"] == "5000"

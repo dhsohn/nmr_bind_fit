@@ -43,6 +43,7 @@ class DecisionEntry:
     dataset: str
     recommended_model: str
     reasons: list[str]
+    is_simultaneous: bool = False
 
 
 def _cell_class(header: str) -> str:
@@ -80,7 +81,7 @@ h2.section-title { font-size: 1.3rem; margin: 36px 0 12px; padding-bottom: 6px; 
 h4.model-sub { font-size: 0.95rem; margin: 16px 0 6px; }
 
 .exec-summary { margin-bottom: 28px; }
-.exec-summary p { margin-bottom: 8px; }
+.exec-summary p { margin-bottom: 8px; text-align: justify; }
 
 .methods-section { margin-bottom: 10px; }
 .methods-section h3 { font-size: 0.95rem; }
@@ -172,7 +173,7 @@ def _decision_paragraphs(entries: Sequence[DecisionEntry]) -> list[str]:
     paragraphs = []
     for entry in entries:
         rationale = _rationale_text(entry.reasons)
-        if entry.dataset == "Simultaneous Fitting":
+        if entry.is_simultaneous:
             text = (
                 "Based on simultaneous fitting of replicate titration datasets, the "
                 f"{entry.recommended_model} model was selected as a provisional working model among the evaluated "
@@ -180,7 +181,8 @@ def _decision_paragraphs(entries: Sequence[DecisionEntry]) -> list[str]:
             )
         else:
             text = (
-                f"For the {entry.dataset} dataset, the {entry.recommended_model} model was selected as a provisional working model among the evaluated candidates. {rationale}"
+                f"For the {entry.dataset} dataset, the {entry.recommended_model} model was selected as a provisional "
+                f"working model among the evaluated candidates. {rationale}"
             )
         paragraphs.append(f"<p>{html.escape(text)}</p>")
     return paragraphs
@@ -325,7 +327,13 @@ def _render_plot_grid(
     return f'<div class="figure-grid">{"".join(fig_items)}</div>'
 
 
-def _render_model_card(entry: ModelEntry, best_models: dict[str, str], fig_counter: _FigCounter) -> str:
+def _render_model_card(
+    entry: ModelEntry,
+    best_models: dict[str, str],
+    fig_counter: _FigCounter,
+    *,
+    is_simultaneous: bool = False,
+) -> str:
     is_best = best_models.get(entry.dataset) == entry.model
     badge = '<span class="model-badge best">★ Best Model</span>' if is_best else ""
     slug = _slug(f"{entry.dataset}-{entry.model}")
@@ -340,7 +348,7 @@ def _render_model_card(entry: ModelEntry, best_models: dict[str, str], fig_count
     )
 
     display_title = f"{html.escape(entry.model)}"
-    if entry.dataset != "Simultaneous Fitting":
+    if not is_simultaneous:
         display_title += f' <span class="dataset-label">— {html.escape(entry.dataset)}</span>'
 
     return (
@@ -362,8 +370,13 @@ def _render_model_sections(
     model_entries: Sequence[ModelEntry],
     best_models: dict[str, str],
     fig_counter: _FigCounter,
+    *,
+    is_simultaneous: bool = False,
 ) -> list[str]:
-    return [_render_model_card(entry, best_models, fig_counter) for entry in model_entries]
+    return [
+        _render_model_card(entry, best_models, fig_counter, is_simultaneous=is_simultaneous)
+        for entry in model_entries
+    ]
 
 
 def _render_model_detail_heading(model_sections: Sequence[str]) -> str:
@@ -380,6 +393,7 @@ def write_report_html(
     output_path: Path,
     *,
     methods_sections: Sequence[dict[str, str]] | None = None,
+    is_simultaneous: bool = False,
 ) -> None:
     # Local wall-clock time, kept timezone-aware so the stamp is unambiguous.
     now = datetime.now(timezone.utc).astimezone()
@@ -389,7 +403,9 @@ def write_report_html(
     methods_block = _render_methods_block(methods_sections)
     warnings_block = _render_warnings_block(warnings)
     summary_table = _render_summary_table(summary_rows, best_models)
-    model_sections = _render_model_sections(model_entries, best_models, fig_counter)
+    model_sections = _render_model_sections(
+        model_entries, best_models, fig_counter, is_simultaneous=is_simultaneous
+    )
     model_detail_heading = _render_model_detail_heading(model_sections)
 
     html_doc = f"""<!DOCTYPE html>
