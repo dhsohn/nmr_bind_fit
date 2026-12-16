@@ -223,6 +223,7 @@ def run_fit(args: argparse.Namespace) -> None:
         warnings=report_warnings,
         output_path=out_dir / "report.html",
         methods_sections=methods_sections,
+        is_simultaneous=args.replicates,
     )
 
 

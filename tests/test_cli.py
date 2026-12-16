@@ -20,7 +20,7 @@ from nmr_bind_fit.cli import (
 
 
 def test_run_fit_writes_report_artifacts(tmp_path, monkeypatch):
-    data_path = tmp_path / "sample.csv"
+    data_path = tmp_path / "Simultaneous Fitting.csv"
     pd.DataFrame(
         {
             "[H]t": [1e-3, 1e-3, 1e-3, 1e-3],
@@ -48,7 +48,10 @@ def test_run_fit_writes_report_artifacts(tmp_path, monkeypatch):
     assert len(output_dirs) == 1
 
     out_dir = output_dirs[0]
-    assert (out_dir / "report.html").is_file()
+    report_text = (out_dir / "report.html").read_text(encoding="utf-8")
+    assert "For the Simultaneous Fitting dataset," in report_text
+    assert 'class="dataset-label">— Simultaneous Fitting</span>' in report_text
+    assert 'src="model_nb/dataset_01_Simultaneous_Fitting/' in report_text
 
 
 def test_run_fit_replicates_and_continue_mode(tmp_path, monkeypatch):
@@ -100,6 +103,8 @@ def test_run_fit_replicates_and_continue_mode(tmp_path, monkeypatch):
     report_text = report_path.read_text(encoding="utf-8")
     # Replicate fits are reported under one shared key rather than per input.
     assert "Simultaneous Fitting" in report_text
+    assert "Based on simultaneous fitting of replicate titration datasets," in report_text
+    assert 'class="dataset-label"' not in report_text
     assert "fail-fast behavior" in report_text
     assert "dropped before fitting" in report_text
 

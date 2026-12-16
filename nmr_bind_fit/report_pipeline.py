@@ -52,6 +52,7 @@ STATS_LABELS = {
     "residual_n": "Residual count",
     "shapiro_stat": "Shapiro-Wilk statistic",
     "shapiro_p": "Shapiro-Wilk p-value",
+    "shapiro_n": "Shapiro-Wilk sample size",
     "durbin_watson": "Durbin-Watson statistic",
 }
 
@@ -193,11 +194,11 @@ def _collect_plot_artifacts(
 ) -> tuple[list[str], dict[str, str]]:
     # Write model plots and return relative PNG paths plus display labels.
     model_dir = out_dir / f"model_{_safe_path_token(model_name)}"
-    if ds_label != "Simultaneous Fitting":
+    if len(res.datasets) > 1:
+        model_dir = model_dir / f"dataset_{_safe_path_token(ds_label)}"
+    else:
         token = dataset_dir_token or _safe_path_token(ds_label)
         model_dir = model_dir / f"dataset_{token}"
-    elif len(res.datasets) > 1:
-        model_dir = model_dir / f"dataset_{_safe_path_token(ds_label)}"
     model_dir.mkdir(parents=True, exist_ok=True)
 
     plot_paths: list[str] = []
@@ -336,11 +337,7 @@ def _build_model_warnings(
         warnings.append(f"Dropped rows with missing required concentrations: {dropped_rows}")
 
     if not np.isfinite(res.bic):
-        if res.n <= res.p + 1:
-            warnings.append(
-                "BIC/AICc unavailable: finite observations are not greater than fitted parameters plus variance"
-            )
-        elif np.isfinite(res.rss) and res.rss <= 0:
+        if np.isfinite(res.rss) and res.rss <= 0:
             warnings.append("BIC/AICc unavailable: residual variance is zero")
         else:
             warnings.append("BIC/AICc unavailable for this fit")
@@ -384,6 +381,12 @@ def _build_model_warnings(
     return warnings
 
 
+def _format_stat(value: float) -> str:
+    if np.isfinite(value):
+        return f"{value:.6g}"
+    return "N/A"
+
+
 def _build_stats_dict(res: FitResult, solver_stats: dict[str, int] | None) -> dict[str, str]:
     """Build the stats block for one model card.
 
@@ -394,11 +397,11 @@ def _build_stats_dict(res: FitResult, solver_stats: dict[str, int] | None) -> di
     only meaningful when something went wrong are included only then.
     """
     stats_base = {
-        "R2": f"{res.r2:.6g}" if np.isfinite(res.r2) else "N/A",
+        "R2": _format_stat(res.r2),
         "RSS": f"{res.rss:.6g}",
         "RMSE": f"{res.rmse:.6g}",
-        "BIC": f"{res.bic:.6g}" if np.isfinite(res.bic) else "N/A",
-        "AICc": f"{res.aicc:.6g}" if np.isfinite(res.aicc) else "N/A",
+        "BIC": _format_stat(res.bic),
+        "AICc": _format_stat(res.aicc),
     }
     if len(res.r2_per_peak) > 1:
         stats_base["R2_per_peak"] = ";".join(f"{value:.6g}" for value in res.r2_per_peak)
@@ -421,6 +424,8 @@ def _build_stats_dict(res: FitResult, solver_stats: dict[str, int] | None) -> di
             stats_base["shapiro_stat"] = f"{diagnostics['shapiro_stat']:.6g}"
         if "shapiro_p" in diagnostics:
             stats_base["shapiro_p"] = f"{diagnostics['shapiro_p']:.6g}"
+        if "shapiro_n" in diagnostics:
+            stats_base["shapiro_n"] = f"{diagnostics['shapiro_n']:.0f}"
         if "durbin_watson" in diagnostics:
             stats_base["durbin_watson"] = f"{diagnostics['durbin_watson']:.6g}"
     return {_label_stats_key(k): v for k, v in stats_base.items()}
@@ -445,9 +450,9 @@ def _build_summary_row(
         "status": "success",
         "K": k_str,
         "k_ci": k_ci_text,
-        "R2": f"{res.r2:.6g}" if np.isfinite(res.r2) else "N/A",
-        "BIC": f"{res.bic:.6g}" if np.isfinite(res.bic) else "N/A",
-        "AICc": f"{res.aicc:.6g}" if np.isfinite(res.aicc) else "N/A",
+        "R2": _format_stat(res.r2),
+        "BIC": _format_stat(res.bic),
+        "AICc": _format_stat(res.aicc),
     }
     return {_label_summary_key(k): v for k, v in summary_base.items()}
 
@@ -685,7 +690,9 @@ def build_decisions(
 
         best = bic_sorted[0]
         reasons = [
-            (f"Within the tested model set, this model gave the lowest Bayesian Information Criterion (BIC={best.bic:.6g}). This ranking indicates relative support only and should be interpreted with chemical plausibility and spectral behavior")
+            (f"Within the tested model set, this model gave the lowest Bayesian Information Criterion "
+            f"(BIC={best.bic:.6g}). This ranking indicates relative support only and should be interpreted with "
+            "chemical plausibility and spectral behavior")
         ]
         if len(bic_sorted) > 1:
             delta_bic = float(bic_sorted[1].bic - best.bic)
@@ -702,6 +709,7 @@ def build_decisions(
         decision_entries.append(
             DecisionEntry(
                 dataset=key,
+                is_simultaneous=len(best.datasets) > 1,
                 recommended_model=display_model_name(best.model.name),
                 reasons=reasons,
             )
